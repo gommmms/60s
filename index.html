@@ -1,0 +1,1065 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>60초 칼퇴 러시</title>
+<style>
+  /* ══════════════════════════════════════════════
+     기본 리셋 - iframe 안에서 스크롤 없이 꽉 채우기
+  ══════════════════════════════════════════════ */
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+  html, body, #root {
+    width:100%; height:100%; margin:0; overflow:hidden;
+  }
+  html, body {
+    background:#0a0e18;
+    font-family:'Segoe UI','Malgun Gothic',sans-serif;
+    touch-action:none;
+  }
+  #root { position:relative; background:#0a0e18; }
+
+  /* 16:9 고정 스테이지를 부모 크기에 맞춰 스케일링 */
+  #stage {
+    position:absolute; left:0; top:0;
+    width:1280px; height:720px;
+    transform-origin:0 0;
+    overflow:hidden;
+    background:#000;
+    transition:transform 0.08s linear;
+  }
+  canvas { display:block; width:100%; height:100%; }
+  #ui { position:absolute; inset:0; pointer-events:none; }
+
+  /* ══════════════════════════════════════════════
+     HUD
+  ══════════════════════════════════════════════ */
+  #hud {
+    position:absolute; top:14px; left:0; right:0;
+    display:flex; justify-content:space-between; align-items:flex-start;
+    padding:0 18px; gap:8px;
+  }
+  .hudBox {
+    background:rgba(15,20,35,0.8);
+    border:1.5px solid rgba(120,180,255,0.35);
+    border-radius:12px; padding:6px 14px;
+    color:#fff; font-size:13px; font-weight:700;
+    backdrop-filter:blur(4px);
+  }
+  .hudBox .val { color:#ffd25a; font-size:20px; font-weight:900; }
+  #timerBox {
+    background:rgba(15,20,35,0.85); border:2px solid rgba(255,210,90,0.55);
+    border-radius:14px; padding:6px 20px; text-align:center;
+  }
+  #timerVal { font-size:26px; font-weight:900; color:#ffd25a; }
+  #timerBarWrap { width:130px; height:6px; background:rgba(255,255,255,0.15); border-radius:3px; margin-top:4px; overflow:hidden; }
+  #timerBar { height:100%; width:100%; background:linear-gradient(90deg,#7fd8ff,#ffd25a,#ff5a5a); border-radius:3px; }
+  #hearts { font-size:18px; letter-spacing:3px; }
+
+  /* 콤보 */
+  #comboBox {
+    position:absolute; top:76px; left:18px;
+    background:linear-gradient(135deg,rgba(255,120,0,0.92),rgba(255,50,0,0.92));
+    border:1.5px solid #ff8c00; border-radius:12px; padding:5px 12px;
+    color:#fff; font-size:12px; font-weight:900; display:none;
+    animation:pop .15s ease;
+  }
+  @keyframes pop { from{transform:scale(1.35)} to{transform:scale(1)} }
+
+  /* 미션 */
+  #missionBox {
+    position:absolute; top:76px; right:18px;
+    background:rgba(10,16,32,0.88); border:1.5px solid #7fd8ff;
+    border-radius:12px; padding:6px 14px; color:#bfeeff; font-size:11px;
+    font-weight:700; max-width:230px; display:none; text-align:right;
+  }
+  #missionBox .mTitle { color:#7fd8ff; font-weight:900; font-size:12px; }
+  #missionBar { width:100%; height:5px; background:rgba(255,255,255,0.15); border-radius:3px; margin-top:4px; overflow:hidden; }
+  #missionBarFill { height:100%; width:0%; background:#7fd8ff; }
+
+  /* 활성 부스터 상태바 */
+  #boosterRow {
+    position:absolute; top:150px; left:18px;
+    display:flex; gap:6px;
+  }
+  .boosterChip {
+    background:rgba(20,30,55,0.85); border:1.5px solid rgba(255,255,255,0.35);
+    border-radius:10px; padding:4px 8px; font-size:16px; text-align:center;
+    display:flex; flex-direction:column; align-items:center; gap:2px;
+  }
+  .boosterChip .bTime { font-size:9px; color:#fff; font-weight:800; }
+
+  /* 중앙 대형 배너 (보스/퇴근러시/부스터/기적) */
+  #centerBanner {
+    position:absolute; top:40%; left:50%; transform:translate(-50%,-50%);
+    text-align:center; display:none; pointer-events:none;
+  }
+  #centerBanner .big { font-size:44px; font-weight:900; letter-spacing:2px; white-space:nowrap; }
+  #centerBanner .small { font-size:15px; font-weight:700; margin-top:4px; }
+  @keyframes bannerPop {
+    0% { transform:scale(0.4); opacity:0; }
+    40% { transform:scale(1.2); opacity:1; }
+    65% { transform:scale(1); opacity:1; }
+    100% { transform:scale(1); opacity:0; }
+  }
+
+  /* 공감 문구 */
+  #quoteBox {
+    position:absolute; bottom:170px; left:50%; transform:translateX(-50%);
+    background:rgba(255,255,255,0.94); color:#2a2a2a; font-size:13px; font-weight:700;
+    padding:8px 16px; border-radius:16px 16px 16px 3px; display:none;
+    box-shadow:0 4px 14px rgba(0,0,0,0.3); white-space:nowrap;
+  }
+
+  /* ══════════════════════════════════════════════
+     조작 버튼 (좌/우 - 한 손 조작)
+  ══════════════════════════════════════════════ */
+  #controls { position:absolute; bottom:0; left:0; right:0; height:170px; pointer-events:none; }
+  .ctrlBtn {
+    position:absolute; bottom:30px;
+    width:104px; height:104px; border-radius:50%;
+    border:3px solid rgba(255,255,255,0.5);
+    background:rgba(20,30,55,0.55);
+    color:#fff; font-size:38px; font-weight:900;
+    display:flex; align-items:center; justify-content:center;
+    cursor:pointer; pointer-events:all; transition:transform 0.07s;
+  }
+  .ctrlBtn:active { transform:scale(0.86); background:rgba(60,90,150,0.65); }
+  #leftBtn { left:36px; }
+  #rightBtn { right:36px; }
+
+  /* ══════════════════════════════════════════════
+     오버레이 공통
+  ══════════════════════════════════════════════ */
+  .overlay {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; pointer-events:none;
+    opacity:0; transition:opacity 0.3s ease;
+  }
+  .overlay.show { display:flex; pointer-events:all; opacity:1; }
+
+  #startScreen { background:linear-gradient(180deg,#0e1424 0%,#182240 55%,#0a0f1c 100%); }
+  #startScreen h1 {
+    font-size:48px; font-weight:900;
+    background:linear-gradient(135deg,#ffd25a,#ff7a3d);
+    -webkit-background-clip:text; -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 14px #ffb05088);
+  }
+  .sub { color:rgba(255,255,255,0.6); font-size:14px; margin:6px 0 26px; text-align:center; }
+  .bigBtn {
+    background:linear-gradient(135deg,#7fd8ff,#3a8bff); color:#031224; border:none;
+    border-radius:50px; padding:16px 54px; font-size:19px; font-weight:900;
+    cursor:pointer; box-shadow:0 0 24px rgba(127,216,255,0.4); pointer-events:all;
+    transition:transform 0.08s;
+  }
+  .bigBtn:active { transform:scale(0.94); }
+  .howto { color:rgba(255,255,255,0.42); font-size:12px; text-align:center; margin-top:20px; line-height:1.9; }
+  #hiScoreLine { color:#ffd25a; font-size:13px; font-weight:800; margin-top:14px; }
+
+  #resultScreen { background:rgba(3,6,14,0.95); }
+  #resultScreen h2 { font-size:30px; font-weight:900; color:#ffd25a; text-shadow:0 0 20px #ffd25a88; }
+  #resultTitle { font-size:22px; font-weight:900; margin:10px 0 4px; }
+  #resultStats { color:rgba(255,255,255,0.85); font-size:14px; text-align:center; line-height:2; margin:14px 0 22px; }
+  #resultStats .hi { color:#7fd8ff; font-weight:900; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div id="stage">
+    <canvas id="c"></canvas>
+    <div id="ui">
+      <!-- HUD -->
+      <div id="hud">
+        <div class="hudBox">점수<br><span class="val" id="scoreVal">0</span></div>
+        <div id="timerBox">
+          <span id="timerVal">60</span>
+          <div id="timerBarWrap"><div id="timerBar"></div></div>
+        </div>
+        <div class="hudBox">체력<br><span id="hearts">❤️❤️❤️</span></div>
+      </div>
+      <div id="comboBox">🔥 COMBO<br><span id="comboVal">x0</span></div>
+      <div id="missionBox">
+        <div class="mTitle">📋 미션</div>
+        <div id="missionText"></div>
+        <div id="missionBar"><div id="missionBarFill"></div></div>
+      </div>
+      <div id="boosterRow"></div>
+      <div id="centerBanner"><div class="big" id="cbBig"></div><div class="small" id="cbSmall"></div></div>
+      <div id="quoteBox"></div>
+
+      <!-- 조작 -->
+      <div id="controls">
+        <div class="ctrlBtn" id="leftBtn">◀</div>
+        <div class="ctrlBtn" id="rightBtn">▶</div>
+      </div>
+
+      <!-- 시작 화면 -->
+      <div class="overlay show" id="startScreen">
+        <h1>🏃 60초 칼퇴 러시</h1>
+        <div class="sub">퇴근을 향해 달려라! 장애물은 피하고 간식은 챙기고!</div>
+        <button class="bigBtn" id="startBtn">퇴근 시작!</button>
+        <div class="howto">
+          ◀ ▶ 버튼 / 스와이프 / 방향키(← →, A D) → 좌우 이동<br>
+          사무실 장애물을 피하고 간식으로 부스터를 발동하세요<br>
+          20초·40초마다 보스 이벤트, 마지막 10초는 퇴근 러시!
+        </div>
+        <div id="hiScoreLine"></div>
+      </div>
+
+      <!-- 결과 화면 -->
+      <div class="overlay" id="resultScreen">
+        <h2>⏰ 60초 종료!</h2>
+        <div id="resultTitle"></div>
+        <div id="resultStats"></div>
+        <button class="bigBtn" id="retryBtn">다시 퇴근하기</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  60초 칼퇴 러시 (60-Second Escape Rush)
+//  단일 파일 / iframe 실행 / 외부 라이브러리 없음 / Web Audio API만 사용
+// ═══════════════════════════════════════════════════════════════
+
+/* ─────────────────────────────────────────────
+   1. 반응형 스테이지 - 부모(iframe) 크기에 맞춰 16:9로 스케일
+───────────────────────────────────────────── */
+const STAGE_W = 1280, STAGE_H = 720;
+const stageEl = document.getElementById('stage');
+const rootEl = document.getElementById('root');
+
+function resizeStage() {
+  const w = rootEl.clientWidth, h = rootEl.clientHeight;
+  const scale = Math.min(w / STAGE_W, h / STAGE_H);
+  stageEl.style.transform = `scale(${scale})`;
+  stageEl.style.left = ((w - STAGE_W * scale) / 2) + 'px';
+  stageEl.style.top = ((h - STAGE_H * scale) / 2) + 'px';
+}
+window.addEventListener('resize', resizeStage);
+window.addEventListener('orientationchange', resizeStage);
+new ResizeObserver(resizeStage).observe(rootEl);
+resizeStage();
+
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+canvas.width = STAGE_W; canvas.height = STAGE_H;
+
+/* ─────────────────────────────────────────────
+   2. 게임 상수 & 레인 정의
+───────────────────────────────────────────── */
+const GAME_DURATION = 60;               // 총 플레이 시간(초)
+const LANES = [STAGE_W*0.22, STAGE_W*0.5, STAGE_W*0.78]; // 좌/중/우 3개 레인의 x좌표
+const GROUND_Y = STAGE_H * 0.80;        // 플레이어 고정 y좌표(하단)
+const SPAWN_TOP_Y = -50;                // 오브젝트가 생성되는 y좌표(화면 위)
+const MAX_HP = 3;                       // 최대 체력(하트)
+
+/* ─────────────────────────────────────────────
+   3. 사무실 장애물 / 간식 데이터 정의
+───────────────────────────────────────────── */
+const OBSTACLE_TYPES = [
+  { icon:'👔', label:'팀장님' },
+  { icon:'📅', label:'긴급 회의' },
+  { icon:'💬', label:'메신저' },
+  { icon:'📧', label:'참조 메일' },
+  { icon:'📞', label:'전화' },
+  { icon:'🖨️', label:'프린터 오류' },
+  { icon:'💻', label:'윈도우 업데이트' },
+  { icon:'📂', label:'긴급 수정 요청' },
+  { icon:'📊', label:'보고서 수정' },
+];
+
+// 간식(부스터) 정의: id / 아이콘 / 이름 / 효과종류 / 지속시간(초)
+const SNACK_TYPES = [
+  { id:'coffee',  icon:'☕', label:'커피',   effect:'speed',     duration:4 },
+  { id:'donut',   icon:'🍩', label:'도넛',   effect:'invincible',duration:4 },
+  { id:'choco',   icon:'🍫', label:'초콜릿', effect:'double',    duration:5 },
+  { id:'banana',  icon:'🍌', label:'바나나', effect:'autoAvoid', duration:4 },
+  { id:'pizza',   icon:'🍕', label:'피자',   effect:'heal',      duration:0 }, // 즉시 효과
+  { id:'cookie',  icon:'🍪', label:'쿠키',   effect:'destroy',   duration:4 },
+];
+
+// 공감 문구 (랜덤 출력, 밝고 유쾌한 톤)
+const EMPATHY_QUOTES = [
+  '자료 하나만 수정 부탁드립니다.',
+  '잠깐만 이야기 가능?',
+  '회의 5분만 합시다.',
+  '참조 추가했습니다.',
+  '퇴근 전에 이것만...',
+  '전화 가능하세요?',
+  '방금 메일 보냈습니다.',
+];
+
+// 보스 이벤트 종류
+const BOSS_EVENTS = [
+  { icon:'👔', text:'팀장님 호출!' },
+  { icon:'📅', text:'긴급 회의 소집!' },
+  { icon:'📂', text:'프로젝트 마감!' },
+  { icon:'📢', text:'대표님 호출!' },
+];
+
+// 미션 풀
+const MISSION_POOL = [
+  { type:'avoidCount', desc:(t)=>`장애물 ${t}개 피하기`, target:15, timeLimit:12, reward:250 },
+  { type:'snackCount',  desc:(t)=>`간식 ${t}개 먹기`,     target:3,  timeLimit:14, reward:200 },
+  { type:'comboReach',  desc:(t)=>`연속 회피 ${t}회 달성`, target:20, timeLimit:16, reward:400 },
+];
+
+/* ─────────────────────────────────────────────
+   4. Web Audio API 사운드 모듈 (외부 mp3 없이 즉석 합성)
+───────────────────────────────────────────── */
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    catch(e) { audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+}
+// 짧은 톤 하나를 재생 (attack/release 엔벨로프로 클릭 잡음 방지)
+function beep(freq, duration, type='sine', volume=0.18, delay=0, freqEnd=null) {
+  if (!audioCtx) return;
+  const t0 = audioCtx.currentTime + delay;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t0);
+  if (freqEnd) osc.frequency.exponentialRampToValueAtTime(Math.max(20,freqEnd), t0+duration);
+  gain.gain.setValueAtTime(0, t0);
+  gain.gain.linearRampToValueAtTime(volume, t0+0.015);
+  gain.gain.exponentialRampToValueAtTime(0.001, t0+duration);
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.start(t0); osc.stop(t0+duration+0.02);
+}
+const Sound = {
+  score()     { beep(880, 0.08, 'sine', 0.10); },
+  avoid()     { beep(660, 0.07, 'triangle', 0.09); },
+  collision() { beep(180, 0.22, 'sawtooth', 0.22, 0, 60); },
+  booster()   { beep(400, 0.3, 'sine', 0.18, 0, 1000); },
+  missionOK() { beep(523,0.1,'square',0.14,0); beep(659,0.1,'square',0.14,0.1); beep(784,0.16,'square',0.16,0.2); },
+  comboUp()   { beep(700,0.12,'triangle',0.15,0, 1100); },
+  bossAlert() { beep(140,0.35,'sawtooth',0.2,0,90); beep(140,0.35,'sawtooth',0.2,0.15,90); },
+  gameEnd()   { beep(523,0.15,'sine',0.16,0); beep(659,0.15,'sine',0.16,0.15); beep(784,0.15,'sine',0.16,0.3); beep(1046,0.3,'sine',0.18,0.45); },
+};
+
+/* ─────────────────────────────────────────────
+   5. 게임 상태 변수
+───────────────────────────────────────────── */
+let state = 'ready';         // ready | playing | result
+let elapsed = 0;              // 경과 시간(초)
+let score = 0;                 // 총점
+let highScore = 0;
+let comboCount = 0;
+let maxCombo = 0;
+let comboMilestonesHit = new Set(); // 이번 콤보 구간에서 이미 지급한 마일스톤
+let hp = MAX_HP;
+let snackEatenCount = 0;
+let obstacleAvoidCount = 0;
+let missionSuccessCount = 0;
+
+// 시간 배속(슬로모션 연출용) - 실제 elapsed(타이머)에는 영향 주지 않고 월드 이동에만 적용
+let timeScale = 1;
+let timeScaleTarget = 1;
+
+// 화면 연출 상태
+let shakeX=0, shakeY=0, shakeTimer=0, shakeMag=0;
+let zoomLevel = 1, zoomTarget = 1;
+let flashAlpha = 0; // 충돌/보스 시 화면 플래시
+
+// 부스터 상태: { effect: 남은시간(초) }
+let activeBoosters = {};
+
+// 보스/러시 상태
+let boss20Triggered = false, boss40Triggered = false, rushTriggered = false;
+let bannerTimer = 0;
+
+// 미션 상태
+let mission = null;        // 현재 활성 미션
+let missionCooldown = 1.0; // 다음 미션 배정까지 대기시간
+
+// 공감 문구 타이머
+let quoteTimer = 0, nextQuoteAt = 4;
+
+// 희귀 아이템(연차 승인) 카운트 제한
+let rareItemSpawned = 0;
+const RARE_ITEM_MAX = 2;
+
+/* ─────────────────────────────────────────────
+   6. 플레이어 / 엔티티
+───────────────────────────────────────────── */
+let player = { lane:1, x:LANES[1], targetX:LANES[1], legPhase:0, glow:0 };
+let afterimages = []; // 부스터 중 잔상 트레일
+let obstacles = [];
+let snacks = [];
+let particles = [];
+let floatTexts = [];
+
+/* ─────────────────────────────────────────────
+   7. 유틸 함수
+───────────────────────────────────────────── */
+function rand(min,max){ return min + Math.random()*(max-min); }
+function clamp(v,min,max){ return Math.max(min,Math.min(max,v)); }
+function lerp(a,b,t){ return a+(b-a)*t; }
+
+function spawnParticles(x,y,color,count,spread=3){
+  for(let i=0;i<count;i++){
+    particles.push({ x,y, vx:rand(-spread,spread), vy:rand(-spread,spread)-1, life:rand(24,44), size:rand(2,5), color });
+  }
+}
+function spawnFloatText(x,y,text,color,size=15){
+  floatTexts.push({ x,y,text,color,size, vy:-1.1, life:46 });
+}
+function triggerShake(dur,mag){ shakeTimer=dur; shakeMag=mag; }
+function triggerZoom(level){ zoomTarget = level; }
+function triggerFlash(a){ flashAlpha = a; }
+
+/* ─────────────────────────────────────────────
+   8. 로컬스토리지 (최고점수만 저장 - 로그인 없음)
+───────────────────────────────────────────── */
+function loadHighScore(){
+  try { highScore = Number(localStorage.getItem('kaltoeRushHiScore')||0); } catch(e){ highScore=0; }
+}
+function saveHighScore(){
+  try { localStorage.setItem('kaltoeRushHiScore', String(highScore)); } catch(e){}
+}
+loadHighScore();
+
+/* ─────────────────────────────────────────────
+   9. 난이도 커브 - 경과시간에 따른 속도/스폰간격
+───────────────────────────────────────────── */
+function getDifficulty(t){
+  if (t < 20)      return { speed:420, obstacleInterval:1.05, snackInterval:2.0, label:'초보자 구간' };
+  else if (t < 40)  return { speed:560, obstacleInterval:0.82, snackInterval:1.9, label:'조금 어려움' };
+  else if (t < 50)  return { speed:700, obstacleInterval:0.62, snackInterval:1.8, label:'빠른 속도' };
+  else              return { speed:900, obstacleInterval:0.42, snackInterval:1.7, label:'퇴근 러시!' };
+}
+
+let obstacleTimer = 0.6, snackTimer = 1.2;
+
+/* ─────────────────────────────────────────────
+   10. 스폰 함수
+───────────────────────────────────────────── */
+function spawnObstacle(){
+  const def = OBSTACLE_TYPES[Math.floor(rand(0,OBSTACLE_TYPES.length))];
+  const lane = Math.floor(rand(0,3));
+  obstacles.push({ lane, x:LANES[lane], y:SPAWN_TOP_Y, icon:def.icon, label:def.label, hit:false });
+}
+function spawnSnack(){
+  // 매우 낮은 확률로 희귀 아이템(연차 승인) 등장
+  if (rareItemSpawned < RARE_ITEM_MAX && Math.random() < 0.02) {
+    rareItemSpawned++;
+    const lane = Math.floor(rand(0,3));
+    snacks.push({ lane, x:LANES[lane], y:SPAWN_TOP_Y, icon:'🏖️', label:'연차 승인', rare:true });
+    return;
+  }
+  const def = SNACK_TYPES[Math.floor(rand(0,SNACK_TYPES.length))];
+  const lane = Math.floor(rand(0,3));
+  snacks.push({ lane, x:LANES[lane], y:SPAWN_TOP_Y, icon:def.icon, label:def.label, id:def.id, rare:false });
+}
+
+/* ─────────────────────────────────────────────
+   11. 부스터(간식) 효과 적용
+───────────────────────────────────────────── */
+function applySnackEffect(snack){
+  Sound.booster();
+  snackEatenCount++;
+  spawnParticles(player.x, GROUND_Y-30, '#ffd25a', 16, 5);
+
+  if (snack.rare) {
+    // 🏖️ 연차 승인 - 희귀 아이템: 10초 무적 + 화려한 연출
+    activeBoosters['invincible'] = Math.max(activeBoosters['invincible']||0, 10);
+    showCenterBanner('★★★★★', '🏖️ 연차 승인! 기적이다!', '#ffd700');
+    triggerZoom(1.12); triggerShake(14,7);
+    spawnParticles(player.x, GROUND_Y-30, '#ffe75a', 30, 7);
+    score += 300;
+    return;
+  }
+
+  const def = SNACK_TYPES.find(s=>s.id===snack.id);
+  if (!def) return;
+  switch(def.effect){
+    case 'speed':
+      activeBoosters['speed'] = Math.max(activeBoosters['speed']||0, def.duration);
+      spawnFloatText(snack.x, snack.y-20, '☕ 속도 UP!', '#7fd8ff');
+      break;
+    case 'invincible':
+      activeBoosters['invincible'] = Math.max(activeBoosters['invincible']||0, def.duration);
+      spawnFloatText(snack.x, snack.y-20, '🍩 무적!', '#ffb3ff');
+      break;
+    case 'double':
+      activeBoosters['double'] = Math.max(activeBoosters['double']||0, def.duration);
+      spawnFloatText(snack.x, snack.y-20, '🍫 점수 2배!', '#ff9d5c');
+      break;
+    case 'autoAvoid':
+      activeBoosters['autoAvoid'] = Math.max(activeBoosters['autoAvoid']||0, def.duration);
+      spawnFloatText(snack.x, snack.y-20, '🍌 자동 회피!', '#f7ff5a');
+      break;
+    case 'heal':
+      hp = Math.min(MAX_HP, hp+1);
+      spawnFloatText(snack.x, snack.y-20, '🍕 체력 회복!', '#7fff9c');
+      break;
+    case 'destroy':
+      activeBoosters['destroy'] = Math.max(activeBoosters['destroy']||0, def.duration);
+      spawnFloatText(snack.x, snack.y-20, '🍪 장애물 파괴!', '#ffcf7a');
+      break;
+  }
+  score += 30;
+}
+
+/* ─────────────────────────────────────────────
+   12. 콤보 처리
+───────────────────────────────────────────── */
+const COMBO_MILESTONES = [5,10,20,30];
+function onObstacleAvoided(){
+  comboCount++;
+  maxCombo = Math.max(maxCombo, comboCount);
+  obstacleAvoidCount++;
+  score += 15;
+  Sound.avoid();
+  if (mission && mission.type==='avoidCount') mission.progress++;
+
+  for (const m of COMBO_MILESTONES) {
+    if (comboCount===m && !comboMilestonesHit.has(m)) {
+      comboMilestonesHit.add(m);
+      const bonus = m*15; // 5->75, 10->150, 20->300, 30->450
+      score += bonus;
+      Sound.comboUp();
+      spawnFloatText(player.x, GROUND_Y-70, `COMBO x${m}! +${bonus}`, '#ff8c00', 17);
+      triggerShake(6,3);
+    }
+  }
+}
+function onComboBreak(){
+  if (comboCount>0) spawnFloatText(player.x, GROUND_Y-70, 'Combo Break!', '#ff5252', 16);
+  comboCount = 0;
+  comboMilestonesHit.clear();
+}
+
+/* ─────────────────────────────────────────────
+   13. 미션 시스템
+───────────────────────────────────────────── */
+function assignMission(){
+  const pick = MISSION_POOL[Math.floor(rand(0,MISSION_POOL.length))];
+  mission = {
+    type: pick.type,
+    target: pick.target,
+    desc: pick.desc(pick.target),
+    timeLeft: pick.timeLimit,
+    reward: pick.reward,
+    progress: pick.type==='comboReach' ? comboCount : 0,
+  };
+}
+function updateMission(dt){
+  if (!mission) {
+    missionCooldown -= dt;
+    if (missionCooldown<=0) assignMission();
+    return;
+  }
+  if (mission.type==='comboReach') mission.progress = Math.max(mission.progress, comboCount);
+  mission.timeLeft -= dt;
+
+  if (mission.progress >= mission.target) {
+    // 미션 성공
+    score += mission.reward;
+    missionSuccessCount++;
+    Sound.missionOK();
+    showCenterBanner('미션 성공!', `+${mission.reward}점`, '#7fd8ff');
+    mission = null; missionCooldown = 2.0;
+  } else if (mission.timeLeft <= 0) {
+    mission = null; missionCooldown = 2.5;
+  }
+}
+
+/* ─────────────────────────────────────────────
+   14. 보스 이벤트 / 퇴근 러시
+───────────────────────────────────────────── */
+function triggerBossEvent(){
+  const boss = BOSS_EVENTS[Math.floor(rand(0,BOSS_EVENTS.length))];
+  Sound.bossAlert();
+  showCenterBanner(`${boss.icon} ${boss.text}`, '난이도 상승!', '#ff5a5a');
+  triggerZoom(1.15);
+  timeScaleTarget = 0.35;               // 살짝 슬로모션으로 긴장감 부여
+  setTimeout(()=>{ timeScaleTarget = 1; }, 400);
+  triggerShake(18,8);
+  triggerFlash(0.45);
+  // 장애물 웨이브 - 순간적으로 여러 개를 연속 스폰
+  for (let i=0;i<5;i++){
+    setTimeout(()=>{ if(state==='playing') spawnObstacle(); }, i*160);
+  }
+}
+function triggerEscapeRush(){
+  Sound.bossAlert();
+  showCenterBanner('🔥 퇴근 러시!!', '마지막 10초, 전속력으로!', '#ff8c00');
+  triggerZoom(1.1);
+  triggerShake(16,7);
+  triggerFlash(0.5);
+}
+
+/* ─────────────────────────────────────────────
+   15. 중앙 배너 표시
+───────────────────────────────────────────── */
+function showCenterBanner(big, small, color){
+  const el = document.getElementById('centerBanner');
+  const bigEl = document.getElementById('cbBig');
+  const smallEl = document.getElementById('cbSmall');
+  bigEl.textContent = big; bigEl.style.color = color;
+  bigEl.style.textShadow = `0 0 20px ${color}, 0 0 40px ${color}`;
+  smallEl.textContent = small; smallEl.style.color = color;
+  el.style.display = 'block';
+  el.style.animation = 'none'; void el.offsetWidth;
+  el.style.animation = 'bannerPop 1.6s ease';
+  clearTimeout(el._t);
+  el._t = setTimeout(()=>{ el.style.display='none'; }, 1600);
+}
+
+/* ─────────────────────────────────────────────
+   16. 공감 문구 표시
+───────────────────────────────────────────── */
+function showQuote(){
+  const box = document.getElementById('quoteBox');
+  box.textContent = EMPATHY_QUOTES[Math.floor(rand(0,EMPATHY_QUOTES.length))];
+  box.style.display = 'block';
+  quoteTimer = 2.4;
+}
+
+/* ─────────────────────────────────────────────
+   17. 입력 처리 - 키보드 / 버튼 / 스와이프 (한 손 조작)
+───────────────────────────────────────────── */
+function moveLane(dir){
+  if (state!=='playing') return;
+  player.lane = clamp(player.lane+dir, 0, 2);
+  spawnParticles(player.x, GROUND_Y-20, '#ffffff', 6, 2);
+}
+document.getElementById('leftBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); moveLane(-1); });
+document.getElementById('rightBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); moveLane(1); });
+window.addEventListener('keydown', e=>{
+  if (state!=='playing') return;
+  if (e.key==='ArrowLeft'||e.key==='a'||e.key==='A') moveLane(-1);
+  else if (e.key==='ArrowRight'||e.key==='d'||e.key==='D') moveLane(1);
+});
+// 스와이프 감지
+let touchStartX = null;
+stageEl.addEventListener('touchstart', e=>{ touchStartX = e.touches[0].clientX; }, {passive:true});
+stageEl.addEventListener('touchend', e=>{
+  if (touchStartX===null) return;
+  const dx = e.changedTouches[0].clientX - touchStartX;
+  if (Math.abs(dx) > 40) moveLane(dx>0 ? 1 : -1);
+  touchStartX = null;
+}, {passive:true});
+
+/* ─────────────────────────────────────────────
+   18. 충돌 판정
+───────────────────────────────────────────── */
+function checkCollide(ax,ay,bx,by,r){ return Math.abs(ax-bx)<r && Math.abs(ay-by)<r; }
+
+function onObstacleHit(o){
+  // 무적/파괴 부스터 보유 시 장애물을 부수고 통과
+  if (activeBoosters['invincible']>0 || activeBoosters['destroy']>0) {
+    o.hit = true;
+    spawnParticles(o.x,o.y,'#7fd8ff',12,4);
+    spawnFloatText(o.x,o.y-20,'파괴!','#7fd8ff',13);
+    return;
+  }
+  // 일반 충돌 - 체력 감소 + 콤보 초기화 + 점수 감소 + 화면 흔들림 + 사운드 (요청된 5가지 효과 반영)
+  o.hit = true;
+  hp -= 1;
+  onComboBreak();
+  score = Math.max(0, score-20);
+  triggerShake(14,7);
+  triggerFlash(0.35);
+  Sound.collision();
+  spawnParticles(o.x,o.y,'#ff5252',14,4);
+  spawnFloatText(o.x,o.y-24,`${o.label}!`,'#ff5252',14);
+  // 50% 확률로 추가 페널티: 짧은 속도 감소(체감 난이도 변주)
+  if (Math.random()<0.5) {
+    activeBoosters['slow'] = Math.max(activeBoosters['slow']||0, 1.0);
+  }
+  if (hp<=0) endGame();
+}
+
+/* ─────────────────────────────────────────────
+   19. 게임 리셋 / 시작 / 종료
+───────────────────────────────────────────── */
+function resetGame(){
+  state='playing';
+  elapsed=0; score=0; comboCount=0; maxCombo=0; comboMilestonesHit.clear();
+  hp=MAX_HP; snackEatenCount=0; obstacleAvoidCount=0; missionSuccessCount=0;
+  obstacles=[]; snacks=[]; particles=[]; floatTexts=[]; afterimages=[];
+  activeBoosters={};
+  player = { lane:1, x:LANES[1], targetX:LANES[1], legPhase:0, glow:0 };
+  obstacleTimer=0.6; snackTimer=1.2;
+  boss20Triggered=false; boss40Triggered=false; rushTriggered=false;
+  mission=null; missionCooldown=1.2;
+  quoteTimer=0; nextQuoteAt=4;
+  rareItemSpawned=0;
+  shakeTimer=0; zoomLevel=1; zoomTarget=1; flashAlpha=0;
+  timeScale=1; timeScaleTarget=1;
+  document.getElementById('quoteBox').style.display='none';
+  document.getElementById('centerBanner').style.display='none';
+}
+function startGame(){
+  initAudio();
+  resetGame();
+  document.getElementById('startScreen').classList.remove('show');
+  document.getElementById('resultScreen').classList.remove('show');
+}
+function endGame(){
+  state='result';
+  Sound.gameEnd();
+  if (score>highScore) { highScore=score; saveHighScore(); }
+
+  // 칭호 결정
+  let title;
+  if (score>=5000)      title='🏆 칼퇴 마스터';
+  else if (score>=3000) title='🥈 업무 회피 전문가';
+  else if (score>=1000) title='🥉 신입사원';
+  else                  title='🤣 야근 예약';
+
+  document.getElementById('resultTitle').textContent = title;
+  document.getElementById('resultStats').innerHTML =
+    `획득 점수: <span class="hi">${Math.floor(score)}</span><br>` +
+    `최고 점수: <span class="hi">${Math.floor(highScore)}</span><br>` +
+    `최대 콤보: <span class="hi">${maxCombo}</span> · 간식 <span class="hi">${snackEatenCount}</span>개 · 미션 성공 <span class="hi">${missionSuccessCount}</span>회`;
+  document.getElementById('resultScreen').classList.add('show');
+}
+document.getElementById('startBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); startGame(); });
+document.getElementById('retryBtn').addEventListener('pointerdown', e=>{ e.preventDefault(); startGame(); });
+
+// 시작화면 최고점수 표시
+(function initStartScreen(){
+  const el = document.getElementById('hiScoreLine');
+  el.textContent = highScore>0 ? `🏆 최고 점수: ${highScore}` : '';
+})();
+
+/* ─────────────────────────────────────────────
+   20. 배경 그리기 (사무실 톤 → 노을 퇴근길 그라디언트)
+───────────────────────────────────────────── */
+function drawBackground(dt){
+  const g = ctx.createLinearGradient(0,0,0,STAGE_H);
+  const rushActive = activeBoosters['__rush']; // 시각용 플래그(실제 로직은 elapsed 기반)
+  if (elapsed>=50) { g.addColorStop(0,'#3a1030'); g.addColorStop(0.6,'#5a1f2a'); g.addColorStop(1,'#1a0a12'); }
+  else { g.addColorStop(0,'#2b3a55'); g.addColorStop(0.55,'#3f5a7a'); g.addColorStop(1,'#182238'); }
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,STAGE_W,STAGE_H);
+
+  // 레인 구분 점선 (아래로 흐르는 느낌)
+  ctx.save();
+  ctx.strokeStyle='rgba(255,255,255,0.25)'; ctx.lineWidth=4;
+  ctx.setLineDash([24,20]);
+  ctx.lineDashOffset = -(elapsed*400*timeScale)%44;
+  const b1=(LANES[0]+LANES[1])/2, b2=(LANES[1]+LANES[2])/2;
+  [b1,b2].forEach(cx=>{ ctx.beginPath(); ctx.moveTo(cx,0); ctx.lineTo(cx,STAGE_H); ctx.stroke(); });
+  ctx.restore();
+
+  // 바닥
+  ctx.fillStyle='rgba(10,14,24,0.55)';
+  ctx.fillRect(0, GROUND_Y+40, STAGE_W, STAGE_H-GROUND_Y-40);
+}
+
+/* ─────────────────────────────────────────────
+   21. 플레이어 그리기 (정장 + 가방 귀여운 직장인)
+───────────────────────────────────────────── */
+function drawPlayer(){
+  const px = player.x, py = GROUND_Y;
+  const invincible = activeBoosters['invincible']>0;
+  const glowing = invincible || activeBoosters['double']>0 || activeBoosters['speed']>0;
+
+  // 부스터 중 잔상(afterimage)
+  if (glowing) {
+    afterimages.push({x:px,y:py,life:12});
+  }
+  for (let i=afterimages.length-1;i>=0;i--){
+    const a = afterimages[i];
+    a.life--;
+    if (a.life<=0) { afterimages.splice(i,1); continue; }
+    ctx.save();
+    ctx.globalAlpha = (a.life/12)*0.25;
+    ctx.translate(a.x,a.y); ctx.scale(0.55,0.55);
+    ctx.fillStyle = '#7fd8ff';
+    ctx.beginPath(); ctx.ellipse(0,-30,20,40,0,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(px,py);
+  ctx.scale(0.55,0.55);
+
+  // 그림자
+  ctx.save();
+  ctx.globalAlpha=0.35; ctx.fillStyle='#000';
+  ctx.beginPath(); ctx.ellipse(0,8,26,8,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+
+  // 발광 링 (부스터 중)
+  if (glowing) {
+    ctx.save();
+    ctx.globalAlpha = 0.35+0.15*Math.sin(performance.now()*0.01);
+    ctx.strokeStyle = invincible ? '#ffb3ff' : (activeBoosters['double']>0 ? '#ff9d5c' : '#7fd8ff');
+    ctx.lineWidth=6;
+    ctx.beginPath(); ctx.ellipse(0,-20,40,55,0,0,Math.PI*2); ctx.stroke();
+    ctx.restore();
+  }
+
+  // 다리
+  const legSwing = Math.sin(player.legPhase)*12;
+  ctx.strokeStyle='#1c2b3a'; ctx.lineWidth=8; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-8,20); ctx.lineTo(-8+legSwing*0.6,42); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(8,20); ctx.lineTo(8-legSwing*0.6,42); ctx.stroke();
+
+  // 가방(등 뒤)
+  ctx.fillStyle='#5a3a20';
+  ctx.beginPath(); ctx.ellipse(0,-2,16,20,0,0,Math.PI*2); ctx.fill();
+
+  // 정장 상의
+  ctx.fillStyle='#243356';
+  ctx.beginPath();
+  ctx.moveTo(-18,20); ctx.lineTo(-20,-24); ctx.quadraticCurveTo(0,-32,20,-24); ctx.lineTo(18,20);
+  ctx.closePath(); ctx.fill();
+  // 셔츠/넥타이
+  ctx.fillStyle='#eef1f6';
+  ctx.beginPath(); ctx.moveTo(-8,-24); ctx.lineTo(8,-24); ctx.lineTo(4,10); ctx.lineTo(-4,10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle='#d64545';
+  ctx.beginPath(); ctx.moveTo(-3,-20); ctx.lineTo(3,-20); ctx.lineTo(2,6); ctx.lineTo(0,12); ctx.lineTo(-2,6); ctx.closePath(); ctx.fill();
+
+  // 팔
+  const armSwing = Math.sin(player.legPhase+Math.PI)*10;
+  ctx.strokeStyle='#243356'; ctx.lineWidth=7; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-19,-12); ctx.lineTo(-19+armSwing*0.5,10); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(19,-12); ctx.lineTo(19-armSwing*0.5,10); ctx.stroke();
+
+  // 머리
+  ctx.fillStyle='#f4c896';
+  ctx.beginPath(); ctx.arc(0,-42,17,0,Math.PI*2); ctx.fill();
+  ctx.fillStyle='#2b2018';
+  ctx.beginPath(); ctx.arc(0,-46,17.5,Math.PI*1.05,Math.PI*1.95); ctx.fill();
+  ctx.fillRect(-17,-52,34,9);
+  ctx.fillStyle='#2b2018';
+  ctx.beginPath(); ctx.arc(-6,-40,1.8,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.arc(6,-40,1.8,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='#8a5a3a'; ctx.lineWidth=1.6;
+  ctx.beginPath(); ctx.arc(0,-36,4,0.15*Math.PI,0.85*Math.PI); ctx.stroke();
+
+  ctx.restore();
+}
+
+/* ─────────────────────────────────────────────
+   22. 장애물 / 간식 그리기
+───────────────────────────────────────────── */
+function drawObstacle(o){
+  ctx.save();
+  ctx.beginPath(); ctx.arc(o.x,o.y,30,0,Math.PI*2);
+  ctx.fillStyle='rgba(255,60,40,0.22)'; ctx.fill();
+  ctx.lineWidth=3; ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.stroke();
+  ctx.font='44px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor='rgba(0,0,0,0.55)'; ctx.shadowBlur=8;
+  ctx.lineWidth=6; ctx.strokeStyle='rgba(255,255,255,0.85)';
+  ctx.strokeText(o.icon,o.x,o.y); ctx.fillText(o.icon,o.x,o.y);
+  ctx.restore();
+}
+function drawSnack(s){
+  ctx.save();
+  const R = s.rare ? 32 : 24;
+  ctx.beginPath(); ctx.arc(s.x,s.y,R,0,Math.PI*2);
+  const g = ctx.createRadialGradient(s.x,s.y,2,s.x,s.y,R);
+  if (s.rare){ g.addColorStop(0,'rgba(255,245,180,0.9)'); g.addColorStop(1,'rgba(255,190,40,0.1)'); }
+  else { g.addColorStop(0,'rgba(255,225,140,0.55)'); g.addColorStop(1,'rgba(255,180,60,0.05)'); }
+  ctx.fillStyle=g; ctx.fill();
+  ctx.lineWidth = s.rare?3:2.5; ctx.strokeStyle='rgba(255,255,255,0.9)'; ctx.stroke();
+  if (s.rare){
+    ctx.setLineDash([5,5]); ctx.lineDashOffset=-performance.now()*0.03;
+    ctx.strokeStyle='rgba(255,225,100,0.9)'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(s.x,s.y,R+6,0,Math.PI*2); ctx.stroke(); ctx.setLineDash([]);
+  }
+  ctx.font=(s.rare?40:36)+'px sans-serif'; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.shadowColor='rgba(255,210,90,0.85)'; ctx.shadowBlur=s.rare?20:12;
+  ctx.lineWidth=5; ctx.strokeStyle='rgba(255,255,255,0.85)';
+  ctx.strokeText(s.icon,s.x,s.y); ctx.fillText(s.icon,s.x,s.y);
+  ctx.restore();
+}
+
+/* ─────────────────────────────────────────────
+   23. HUD DOM 갱신
+───────────────────────────────────────────── */
+const boosterIcons = { speed:'☕', invincible:'🍩', double:'🍫', autoAvoid:'🍌', destroy:'🍪' };
+function updateHUD(){
+  document.getElementById('scoreVal').textContent = Math.floor(score);
+  document.getElementById('timerVal').textContent = Math.ceil(GAME_DURATION-elapsed);
+  document.getElementById('timerBar').style.width = Math.max(0,(1-elapsed/GAME_DURATION)*100)+'%';
+  document.getElementById('hearts').textContent = '❤️'.repeat(Math.max(0,hp)) + '🖤'.repeat(MAX_HP-Math.max(0,hp));
+
+  const cb = document.getElementById('comboBox');
+  if (comboCount>=3) { cb.style.display='block'; document.getElementById('comboVal').textContent=`x${comboCount}`; }
+  else cb.style.display='none';
+
+  const mb = document.getElementById('missionBox');
+  if (mission) {
+    mb.style.display='block';
+    document.getElementById('missionText').textContent = `${mission.desc} (${Math.ceil(mission.timeLeft)}s)`;
+    const pct = clamp(mission.progress/mission.target,0,1)*100;
+    document.getElementById('missionBarFill').style.width = pct+'%';
+  } else mb.style.display='none';
+
+  const row = document.getElementById('boosterRow');
+  row.innerHTML='';
+  for (const key in boosterIcons) {
+    if (activeBoosters[key]>0) {
+      const chip = document.createElement('div');
+      chip.className='boosterChip';
+      chip.innerHTML = `${boosterIcons[key]}<span class="bTime">${activeBoosters[key].toFixed(1)}s</span>`;
+      row.appendChild(chip);
+    }
+  }
+}
+
+/* ─────────────────────────────────────────────
+   24. 메인 루프 (delta-time 기반)
+───────────────────────────────────────────── */
+let lastTs = 0;
+function gameLoop(ts){
+  if (!lastTs) lastTs = ts;
+  const rawDt = Math.min(0.05, (ts-lastTs)/1000); // 프레임 급등 방지 캡
+  lastTs = ts;
+
+  // 부드러운 시간배속/줌 보간
+  timeScale = lerp(timeScale, timeScaleTarget, 0.08);
+  zoomLevel = lerp(zoomLevel, zoomTarget, 0.12);
+  if (Math.abs(zoomTarget-1)<0.001) zoomTarget = lerp(zoomTarget,1,0); // no-op, keep target settable externally
+  zoomTarget = lerp(zoomTarget, 1, 0.03); // 서서히 원상 복귀
+
+  const dt = rawDt * timeScale;
+
+  if (state==='playing') updatePlay(rawDt, dt);
+
+  render();
+  requestAnimationFrame(gameLoop);
+}
+
+function updatePlay(rawDt, dt){
+  elapsed += rawDt; // 실제 타이머는 배속 영향을 받지 않음(공정한 60초)
+  if (elapsed >= GAME_DURATION) { elapsed = GAME_DURATION; endGame(); return; }
+
+  const diff = getDifficulty(elapsed);
+  let speed = diff.speed;
+  if (activeBoosters['speed']>0) speed *= 1.5;
+  if (activeBoosters['slow']>0) speed *= 0.55;
+
+  // 20초 / 40초 보스 이벤트, 50초 퇴근 러시
+  if (!boss20Triggered && elapsed>=20) { boss20Triggered=true; triggerBossEvent(); }
+  if (!boss40Triggered && elapsed>=40) { boss40Triggered=true; triggerBossEvent(); }
+  if (!rushTriggered && elapsed>=50) { rushTriggered=true; triggerEscapeRush(); }
+
+  // 점수(거리) 누적 - 2배 부스터 반영
+  const scoreMul = activeBoosters['double']>0 ? 2 : 1;
+  score += speed*dt*0.08*scoreMul;
+
+  // 플레이어 레인 이동(부드러운 보간) + 바나나(자동회피) 처리
+  if (activeBoosters['autoAvoid']>0) {
+    // 가장 가까운 장애물이 현재 레인에 있으면 안전한 레인으로 자동 이동
+    const nearest = obstacles.find(o=>o.lane===player.lane && !o.hit && o.y>0 && o.y<GROUND_Y-60);
+    if (nearest) {
+      const safe = [0,1,2].filter(l=>!obstacles.some(o=>o.lane===l && !o.hit && o.y>0 && o.y<GROUND_Y-60));
+      if (safe.length) player.lane = safe[Math.floor(rand(0,safe.length))];
+    }
+  }
+  player.targetX = LANES[player.lane];
+  player.x += (player.targetX-player.x)*0.25;
+  player.legPhase += (0.3+speed*0.005)*rawDt*30;
+
+  // 부스터/디버프 타이머 감소
+  for (const key in activeBoosters) {
+    activeBoosters[key] -= rawDt;
+    if (activeBoosters[key]<=0) delete activeBoosters[key];
+  }
+
+  // 스폰 타이머
+  obstacleTimer -= rawDt;
+  if (obstacleTimer<=0){ spawnObstacle(); obstacleTimer = diff.obstacleInterval + rand(-0.1,0.15); }
+  snackTimer -= rawDt;
+  if (snackTimer<=0){ spawnSnack(); snackTimer = diff.snackInterval + rand(-0.2,0.3); }
+
+  // 공감 문구 주기적 표시
+  quoteTimer -= rawDt;
+  nextQuoteAt -= rawDt;
+  if (quoteTimer<=0) document.getElementById('quoteBox').style.display='none';
+  if (nextQuoteAt<=0) { showQuote(); nextQuoteAt = rand(6,10); }
+
+  // 장애물 갱신
+  for (let i=obstacles.length-1;i>=0;i--){
+    const o = obstacles[i];
+    o.y += speed*dt;
+    if (o.y>STAGE_H+60){
+      if (!o.hit) onObstacleAvoided();
+      obstacles.splice(i,1); continue;
+    }
+    if (!o.hit && o.lane===player.lane && checkCollide(o.x,o.y,player.x,GROUND_Y,26)) {
+      onObstacleHit(o);
+    }
+  }
+  // 간식 갱신
+  for (let i=snacks.length-1;i>=0;i--){
+    const s = snacks[i];
+    s.y += speed*dt;
+    if (s.y>STAGE_H+60){ snacks.splice(i,1); continue; }
+    if (s.lane===player.lane && checkCollide(s.x,s.y,player.x,GROUND_Y,30)) {
+      applySnackEffect(s); snacks.splice(i,1);
+    }
+  }
+
+  updateMission(rawDt);
+
+  // 파티클 / 플로팅 텍스트
+  for (let i=particles.length-1;i>=0;i--){
+    const p=particles[i]; p.x+=p.vx; p.y+=p.vy; p.vy+=0.15; p.life--;
+    if (p.life<=0) particles.splice(i,1);
+  }
+  for (let i=floatTexts.length-1;i>=0;i--){
+    const t=floatTexts[i]; t.y+=t.vy; t.life--;
+    if (t.life<=0) floatTexts.splice(i,1);
+  }
+  if (shakeTimer>0){ shakeTimer--; shakeX=rand(-shakeMag,shakeMag); shakeY=rand(-shakeMag,shakeMag); }
+  else { shakeX=0; shakeY=0; }
+  flashAlpha = Math.max(0, flashAlpha-rawDt*1.8);
+
+  updateHUD();
+}
+
+/* ─────────────────────────────────────────────
+   25. 렌더 (배경 → 오브젝트 → 플레이어 → 이펙트)
+───────────────────────────────────────────── */
+function render(){
+  ctx.save();
+  ctx.translate(shakeX,shakeY);
+  ctx.translate(STAGE_W/2,STAGE_H/2);
+  ctx.scale(zoomLevel,zoomLevel);
+  ctx.translate(-STAGE_W/2,-STAGE_H/2);
+
+  drawBackground();
+  for (const o of obstacles) drawObstacle(o);
+  for (const s of snacks) drawSnack(s);
+  for (const p of particles){
+    ctx.save(); ctx.globalAlpha=p.life/44; ctx.fillStyle=p.color;
+    ctx.shadowColor=p.color; ctx.shadowBlur=6;
+    ctx.beginPath(); ctx.arc(p.x,p.y,p.size,0,Math.PI*2); ctx.fill();
+    ctx.restore();
+  }
+  if (state==='playing' || state==='result') drawPlayer();
+  for (const t of floatTexts){
+    ctx.save(); ctx.globalAlpha=Math.min(1,t.life/40);
+    ctx.fillStyle=t.color; ctx.shadowColor=t.color; ctx.shadowBlur=8;
+    ctx.font=`bold ${t.size}px sans-serif`; ctx.textAlign='center';
+    ctx.fillText(t.text,t.x,t.y);
+    ctx.restore();
+  }
+  // 화면 플래시(충돌/보스)
+  if (flashAlpha>0.001){
+    ctx.fillStyle=`rgba(255,80,80,${flashAlpha*0.35})`;
+    ctx.fillRect(0,0,STAGE_W,STAGE_H);
+  }
+  ctx.restore();
+}
+
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
